@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Predictions League – Safe (light) + Coperture persistenti</title>
+<style>
+  /* Tema chiaro fisso */
+  :root{
+    --bg:#ffffff; --card:#f6f7f9; --text:#222; --muted:#666; --border:#e3e6ea;
+    --accent:#d0021b; --accent2:#111; --ok:#1ec28b; --warn:#ffb020; --bad:#ff4d4f;
+    /* tinte zone (leggere su bianco) */
+    --z-ch:   rgba(0,112,255,.12);   /* Champions */
+    --z-eu:   rgba(122,0,255,.12);   /* Europa */
+    --z-mid:  rgba(0,200,120,.12);   /* Alta/Meta */
+    --z-safe: rgba(255,208,0,.12);   /* Salvezza */
+    --z-rel:  rgba(255,59,59,.12);   /* Retro */
+    /* richieste */
+    --z-low:  rgba(255,165,0,.14);   /* Bassa distinta */
+    --z-play: rgba(255,140,0,.18);   /* Playout (Serie B) */
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";
+  }
+  header.top{
+    position:sticky; top:0; z-index:10; display:flex; gap:.6rem; align-items:center;
+    padding:.7rem 1rem; border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,rgba(0,0,0,.04),transparent 70%), var(--bg);
+  }
+  .brand{font-weight:800; margin-right:auto}
+  .tabs{display:flex; gap:.35rem; flex-wrap:wrap}
+  .tab{border:1px solid var(--border); padding:.4rem .6rem; border-radius:.5rem; background:var(--card); cursor:pointer}
+  .tab.active{outline:2px solid var(--accent); font-weight:700}
+  .toolbar{display:flex; gap:.4rem; flex-wrap:wrap}
+  .btn{border:1px solid var(--border); background:var(--card); color:var(--text); padding:.45rem .65rem; border-radius:.45rem; cursor:pointer}
+  .btn.primary{background:var(--accent); color:#fff; border-color:transparent}
+  .wrap{padding:1rem; max-width:1400px; margin:0 auto}
+  .panel{background:var(--card); border:1px solid var(--border); border-radius:.75rem; overflow:hidden; display:flex; flex-direction:column}
+  .panel > header{display:flex; gap:.5rem; align-items:center; padding:.55rem .7rem; border-bottom:1px solid var(--border)}
+  .panel > header input[type=text]{flex:1; background:transparent; border:1px dashed var(--border); color:var(--text); padding:.28rem .4rem; border-radius:.35rem}
+  .accent-line{height:4px; background:linear-gradient(90deg,var(--accent),var(--accent2))}
+  .cfg{display:flex; gap:.5rem; flex-wrap:wrap; font-size:.9rem; color:var(--muted); padding:.55rem .7rem}
+  .hint{font-size:.85rem; color:var(--muted)}
+  .grid{display:grid; gap:1rem; grid-template-columns:repeat(4,minmax(240px,1fr))}
+  .list{list-style:none; margin:0; padding:.5rem; flex:1; overflow:auto; min-height:430px}
+  .item{
+    position:relative; display:flex; align-items:center; gap:.55rem;
+    padding:.42rem .55rem; margin:.25rem 0; background:rgba(0,0,0,.02);
+    border:1px solid var(--border); border-radius:.5rem
+  }
+  .item .pos{width:2.2ch; text-align:right; font-weight:700; color:var(--muted)}
+  .item .name{flex:1}
+  .item.dragging{opacity:.6}
+  /* copertura scura (quasi totale) */
+  .mask{
+    position:absolute; inset:0; background:rgba(0,0,0,.92);
+    display:none; align-items:center; justify-content:center; color:#fff; font-weight:800; letter-spacing:.5px; border-radius:.5rem
+  }
+  .item.covered .mask{display:flex}
+  .foot{display:flex; gap:.4rem; padding:.6rem; border-top:1px solid var(--border)}
+  .score{margin-left:auto; font-weight:800; position:relative}
+  .score.ok{color:var(--ok)} .score.warn{color:var(--warn)} .score.bad{color:var(--bad)}
+  /* copertura punteggio totale (persistente) */
+  .panel.cover-score .score{ color:transparent !important; }
+  .panel.cover-score .score::after{ content:''; position:absolute; inset:-2px; background:rgba(0,0,0,.9); border-radius:.25rem; }
+  /* tinte zone */
+  .tint-ch{background:var(--z-ch)} .tint-eu{background:var(--z-eu)} .tint-mid{background:var(--z-mid)}
+  .tint-safe{background:var(--z-safe)} .tint-rel{background:var(--z-rel)}
+  .tint-low{background:var(--z-low)} .tint-play{background:var(--z-play)}
+  /* badge punteggio per riga */
+  .chip{
+    margin-left:.35rem; font-size:.75rem; padding:.08rem .35rem;
+    border:1px solid var(--border); border-radius:.4rem; background:#fff; color:#333;
+  }
+  .chip.p3{ background:#1ec28b22; border-color:#1ec28b; color:#0b6; }
+  .chip.p2{ background:#ffb02022; border-color:#ffb020; color:#a66; }
+  .chip.p1{ background:#0066ff22; border-color:#0066ff; color:#06f; }
+  .chip.p0{ background:transparent; color:var(--muted); }
+  /* modali */
+  .modal{position:fixed; inset:10% 12%; background:var(--card); border:1px solid var(--border); border-radius:.75rem;
+    box-shadow:0 20px 60px rgba(0,0,0,.15); z-index:99; display:none; flex-direction:column}
+  .modal header{display:flex; gap:.5rem; align-items:center; padding:.6rem .8rem; border-bottom:1px solid var(--border)}
+  .modal .body{padding:1rem; display:flex; flex-direction:column; gap:.6rem}
+  .area{width:100%; min-height:160px; background:transparent; color:var(--text); border:1px dashed var(--border); border-radius:.5rem; padding:.6rem}
+  .row{display:flex; gap:.5rem; flex-wrap:wrap; align-items:center}
+  .select{border:1px solid var(--border); border-radius:.4rem; background:transparent; color:var(--text); padding:.35rem .5rem}
+  /* error overlay */
+  #err{position:fixed; bottom:10px; right:10px; max-width:420px; background:#fff4f4; color:#8a1f1f;
+    border:1px solid #f0bcbc; border-radius:.6rem; padding:.6rem .75rem; font-size:.85rem; box-shadow:0 10px 30px rgba(0,0,0,.15); display:none; z-index:9999}
+  #err b{display:block; margin-bottom:.25rem}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">⚽ Predictions League</div>
+  <div class="tabs" id="tabs"></div>
+  <div class="toolbar">
+    <button class="btn" id="btnPaste">Incolla squadre</button>
+    <button class="btn" id="btnShare">Copia link stato</button>
+    <button class="btn" id="btnExport">Export JSON</button>
+    <label class="btn">Import JSON<input id="fileImport" type="file" accept="application/json" style="display:none"></label>
+    <button class="btn" id="btnResetAll">RESET TOTALE</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="panel" style="margin-bottom:1rem">
+    <div class="accent-line"></div>
+    <header><strong>Regole punteggio</strong><span class="hint" style="margin-left:auto">Esatto 3 • ±1 2 • Stessa zona 1</span></header>
+    <div class="cfg" id="zonesHint"></div>
+  </div>
+
+  <div class="grid">
+    <!-- Player 1 -->
+    <div class="panel" data-player="0">
+      <header>
+        <input type="text" class="playerName" value="Leoneblu">
+        <span class="score" data-score="0">0</span>
+      </header>
+      <ol class="list" data-type="pred"></ol>
+      <div class="foot">
+        <button class="btn" data-action="importCol">Importa colonna</button>
+        <button class="btn" data-action="toggleCovers">Copri/Scopri</button>
+        <button class="btn" data-action="toggleScore">Copri/Scopri punteggio</button>
+        <button class="btn" data-action="reset">Reset</button>
+      </div>
+    </div>
+    <!-- Player 2 -->
+    <div class="panel" data-player="1">
+      <header>
+        <input type="text" class="playerName" value="Trainerlore">
+        <span class="score" data-score="0">0</span>
+      </header>
+      <ol class="list" data-type="pred"></ol>
+      <div class="foot">
+        <button class="btn" data-action="importCol">Importa colonna</button>
+        <button class="btn" data-action="toggleCovers">Copri/Scopri</button>
+        <button class="btn" data-action="toggleScore">Copri/Scopri punteggio</button>
+        <button class="btn" data-action="reset">Reset</button>
+      </div>
+    </div>
+    <!-- Player 3 -->
+    <div class="panel" data-player="2">
+      <header>
+        <input type="text" class="playerName" value="Ospite">
+        <span class="score" data-score="0">0</span>
+      </header>
+      <ol class="list" data-type="pred"></ol>
+      <div class="foot">
+        <button class="btn" data-action="importCol">Importa colonna</button>
+        <button class="btn" data-action="toggleCovers">Copri/Scopri</button>
+        <button class="btn" data-action="toggleScore">Copri/Scopri punteggio</button>
+        <button class="btn" data-action="reset">Reset</button>
+      </div>
+    </div>
+    <!-- LIVE -->
+    <div class="panel" id="livePanel">
+      <header>
+        <strong>LIVE – Classifica in tempo reale</strong>
+        <span class="hint" style="margin-left:auto">Trascina per aggiornare • o importa</span>
+      </header>
+      <ol class="list" data-type="live"></ol>
+      <div class="foot">
+        <button class="btn" id="btnImportLive">Importa LIVE</button>
+        <button class="btn" id="btnClearLive">Svuota LIVE</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal incolla squadre (lega intera) -->
+<div id="pasteModal" class="modal">
+  <header><strong>Incolla squadre (lega corrente)</strong><button class="btn" id="closePaste" style="margin-left:auto">Chiudi</button></header>
+  <div class="body">
+    <textarea id="pasteArea" class="area" placeholder="Inserisci elenco squadre, una per riga (accetta anche righe numerate)…"></textarea>
+    <div class="row">
+      <button class="btn primary" id="applyPaste">Applica a TUTTE le colonne</button>
+      <button class="btn" id="seedPremier">Premier (preset)</button>
+      <button class="btn" id="seedLiga">Liga (preset)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal import colonna -->
+<div id="importColModal" class="modal">
+  <header><strong>Importa lista in una colonna</strong><button class="btn" id="closeImportCol" style="margin-left:auto">Chiudi</button></header>
+  <div class="body">
+    <div class="row">
+      <label>Destinazione:
+        <select id="destCol" class="select">
+          <option value="p0">Leoneblu</option>
+          <option value="p1">Trainerlore</option>
+          <option value="p2">Ospite</option>
+          <option value="live">LIVE</option>
+        </select>
+      </label>
+    </div>
+    <textarea id="colArea" class="area" placeholder="Incolla la classifica (una per riga). I numeri iniziali vengono ignorati."></textarea>
+    <div class="row">
+      <button class="btn primary" id="applyImportCol">Importa</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal import LIVE -->
+<div id="importLiveModal" class="modal">
+  <header><strong>Importa LIVE (incolla elenco o CSV pos, squadra)</strong><button class="btn" id="closeImportLive" style="margin-left:auto">Chiudi</button></header>
+  <div class="body">
+    <textarea id="liveArea" class="area" placeholder="Esempi validi:\n1. Liverpool\n2) Arsenal\n3 - Manchester City\noppure CSV: 1,Liverpool"></textarea>
+    <div class="row">
+      <button class="btn primary" id="applyImportLive">Importa LIVE</button>
+    </div>
+  </div>
+</div>
+
+<div id="err"><b>Errore</b><div id="errMsg"></div></div>
+
+<script>
+const STORAGE_KEY="predictions-safe-v2-light"; // stesso key: retro-compatibile
+
+/* ======= DEFAULT & ZONE CONFIG ======= */
+const DEFAULT_STATE={
+  currentLeague:"premier",
+  leagues:{
+    premier:{
+      name:"Premier League",
+      teams:["Liverpool","Arsenal","Manchester City","Chelsea","Bournemouth","Manchester United","Tottenham","Aston Villa","West Ham","Brighton","Burnley","Newcastle","Brentford","Crystal Palace","Wolves","Fulham","Sunderland","Everton","Southampton","Leeds United"],
+      players:[
+        {name:"Leoneblu",order:[],covers:[],coverScore:true},
+        {name:"Trainerlore",order:[],covers:[],coverScore:false},
+        {name:"Ospite",order:[],covers:[],coverScore:true}
+      ],
+      live:[],
+      zones:[["Champions",1,5,"tint-ch"],["Europa",6,8,"tint-eu"],["Meta",9,13,"tint-mid"],["Salvezza",14,17,"tint-safe"],["Retro",18,20,"tint-rel"]]
+    },
+    laliga:{
+      name:"La Liga",
+      teams:["Real Madrid","Barcellona","Atletico Madrid","Villarreal","Athletic Bilbao","Valencia","Rayo Vallecano","Girona","Real Betis","Siviglia","Real Sociedad","Las Palmas","Mallorca","Celta Vigo","Osasuna","Alaves","Levante","Granada","Espanyol","Real Oviedo"],
+      players:[
+        {name:"Leoneblu",order:[],covers:[],coverScore:true},
+        {name:"Trainerlore",order:[],covers:[],coverScore:false},
+        {name:"Ospite",order:[],covers:[],coverScore:true}
+      ],
+      live:[],
+      /* Bassa distinta da Salvezza */
+      zones:[["Champions",1,4,"tint-ch"],["Europa",5,7,"tint-eu"],["Alta",8,10,"tint-mid"],["Bassa",11,13,"tint-low"],["Salvezza",14,17,"tint-safe"],["Retro",18,20,"tint-rel"]]
+    },
+    bundes:{
+      name:"Bundesliga",
+      teams:Array.from({length:18},(_,i)=>`Squadra ${i+1}`),
+      players:[
+        {name:"Leoneblu",order:[],covers:[],coverScore:true},
+        {name:"Trainerlore",order:[],covers:[],coverScore:false},
+        {name:"Ospite",order:[],covers:[],coverScore:true}
+      ],
+      live:[],
+      zones:[["Champions",1,4,"tint-ch"],["Europa",5,7,"tint-eu"],["Meta",8,11,"tint-mid"],["Salvezza",12,15,"tint-safe"],["Retro",16,18,"tint-rel"]]
+    },
+    seriea:{
+      name:"Serie A",
+      teams:Array.from({length:20},(_,i)=>`Squadra ${i+1}`),
+      players:[
+        {name:"Leoneblu",order:[],covers:[],coverScore:true},
+        {name:"Trainerlore",order:[],covers:[],coverScore:false},
+        {name:"Ospite",order:[],covers:[],coverScore:true}
+      ],
+      live:[],
+      zones:[["Champions",1,5,"tint-ch"],["Europa",6,8,"tint-eu"],["Meta",9,13,"tint-mid"],["Salvezza",14,17,"tint-safe"],["Retro",18,20,"tint-rel"]]
+    },
+    serieb:{
+      name:"Serie B",
+      teams:Array.from({length:20},(_,i)=>`Squadra ${i+1}`),
+      players:[
+        {name:"Leoneblu",order:[],covers:[],coverScore:true},
+        {name:"Trainerlore",order:[],covers:[],coverScore:false},
+        {name:"Ospite",order:[],covers:[],coverScore:true}
+      ],
+      live:[],
+      /* Bassa distinta da Playout */
+      zones:[["Promozione",1,2,"tint-ch"],["Playoff",3,8,"tint-eu"],["Alta",9,11,"tint-mid"],["Bassa",12,15,"tint-low"],["Playout",16,17,"tint-play"],["Retro",18,20,"tint-rel"]]
+    }
+  }
+};
+
+/* ======= SAFE LOAD/SAVE ======= */
+function deepClone(x){ return JSON.parse(JSON.stringify(x)); }
+function showErr(msg){ const box=$("#err"), m=$("#errMsg"); if(!box||!m) return; m.textContent=msg; box.style.display="block"; setTimeout(()=>box.style.display="none",8000); }
+
+function ensureCoversForLeague(lg){
+  lg.players.forEach((p,idx)=>{
+    if(!Array.isArray(p.covers) || p.covers.length!==lg.teams.length){
+      const defaultCovered = (idx===0 || idx===2); // Leoneblu & Ospite partono coperti
+      p.covers = Array.from({length:lg.teams.length},()=>defaultCovered);
+    }
+    if(typeof p.coverScore!=="boolean"){
+      p.coverScore = (idx===0 || idx===2);
+    }
+  });
+}
+
+function sanitizeState(s){
+  try{
+    const base=deepClone(DEFAULT_STATE);
+    if(!s||!s.leagues) return base;
+    if(!s.currentLeague || !base.leagues[s.currentLeague]) s.currentLeague="premier";
+    for(const k of Object.keys(base.leagues)){
+      const src=s.leagues[k]||{};
+      const dst=base.leagues[k];
+      dst.name=src.name||dst.name;
+      dst.teams=Array.isArray(src.teams)&&src.teams.length?src.teams:dst.teams;
+      dst.players=Array.isArray(src.players)&&src.players.length===3?src.players:dst.players;
+      dst.live=Array.isArray(src.live)&&src.live.length?src.live:dst.teams.slice();
+      dst.zones=Array.isArray(src.zones)&&src.zones.length?src.zones:dst.zones;
+
+      // ordini vuoti -> base
+      dst.players.forEach(p=>{ if(!Array.isArray(p.order)||!p.order.length) p.order=dst.teams.slice(); });
+
+      // riallinea ai team correnti
+      const set=new Set(dst.teams);
+      dst.players.forEach(p=>{
+        p.order=p.order.filter(t=>set.has(t));
+        if(p.order.length!==dst.teams.length){ dst.teams.forEach(t=>{ if(!p.order.includes(t)) p.order.push(t); }); }
+      });
+      dst.live=dst.live.filter(t=>set.has(t)); if(dst.live.length!==dst.teams.length){ dst.live=dst.teams.slice(); }
+
+      // coperture / coverScore default
+      ensureCoversForLeague(dst);
+
+      s.leagues[k]=dst;
+    }
+    s.currentLeague=s.currentLeague||"premier";
+    return s;
+  }catch(e){ return deepClone(DEFAULT_STATE); }
+}
+
+function loadState(){
+  const hash=location.hash.slice(1);
+  if(hash.toLowerCase()==="safe") return deepClone(DEFAULT_STATE);
+  try{
+    if(hash.startsWith("s=")){
+      const json=atob(decodeURIComponent(hash.slice(2)));
+      const st=sanitizeState(JSON.parse(json));
+      return st;
+    }
+  }catch(e){ showErr("Hash condiviso danneggiato: riparto dai valori di default."); }
+  try{
+    const raw=localStorage.getItem(STORAGE_KEY);
+    if(!raw) return deepClone(DEFAULT_STATE);
+    return sanitizeState(JSON.parse(raw));
+  }catch(e){ showErr("Salvataggio locale corrotto: riparto dai valori di default."); return deepClone(DEFAULT_STATE); }
+}
+
+let state=loadState();
+function saveState(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){ showErr("Impossibile salvare in localStorage."); } }
+
+/* ======= DOM HELPERS ======= */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function cleanLine(line){ return String(line).replace(/^\s*\d+\s*[\.\)\-;,:]\s*/,'').trim(); }
+
+/* ======= UI: Tabs, Zones, Render ======= */
+const tabsEl=$("#tabs");
+function renderTabs(){
+  tabsEl.innerHTML="";
+  [["premier","Premier"],["laliga","Liga"],["bundes","Bundesliga"],["seriea","Serie A"],["serieb","Serie B"]]
+  .forEach(([id,label])=>{
+    const b=document.createElement("button");
+    b.className="tab"+(state.currentLeague===id?" active":"");
+    b.textContent=label;
+    b.onclick=()=>{ state.currentLeague=id; saveState(); renderAll(); };
+    tabsEl.appendChild(b);
+  });
+}
+function zonesToText(z){ return z.map(x=>`${x[0]}: ${x[1]}–${x[2]}`).join(" • "); }
+function zoneClassFor(pos,z){ for(const [,a,b,cls] of z){ if(pos>=a && pos<=b) return cls; } return ""; }
+function positionZone(pos,z){ for(const [label,a,b] of z){ if(pos>=a && pos<=b) return label; } return ""; }
+
+/* fill list with optional covers */
+function fillList(ol, arr, covers, zones){
+  ol.innerHTML="";
+  arr.forEach((name,idx)=>{
+    const li=document.createElement("li");
+    li.className="item"; li.draggable=true; li.dataset.team=name;
+    const zc=zoneClassFor(idx+1, zones);
+    li.innerHTML=`<span class="pos">${idx+1}</span><span class="name">${name}</span><span class="chip p0">0</span><div class="mask">COPERTO</div>`;
+    if(zc) li.classList.add(zc);
+    if(Array.isArray(covers) && covers[idx]) li.classList.add("covered");
+    ol.appendChild(li);
+  });
+}
+
+function renderLeague(){
+  const lg=state.leagues[state.currentLeague];
+  ensureCoversForLeague(lg); // sicurezza
+  $("#zonesHint").textContent = zonesToText(lg.zones);
+
+  // nomi e cover-score
+  $$(".panel[data-player]").forEach((panel,i)=>{
+    panel.querySelector(".playerName").value = lg.players[i].name || (i===0?"Leoneblu":i===1?"Trainerlore":"Ospite");
+    panel.classList.toggle("cover-score", !!lg.players[i].coverScore);
+  });
+
+  const base=lg.teams.slice();
+
+  // players
+  $$(".panel[data-player]").forEach((panel,i)=>{
+    const arr=lg.players[i].order?.length ? lg.players[i].order.slice() : base.slice();
+    lg.players[i].order=arr;
+    fillList(panel.querySelector(".list"), arr, lg.players[i].covers, lg.zones);
+  });
+
+  // live (mai coperta)
+  const live=lg.live?.length ? lg.live.slice() : base.slice();
+  lg.live=live;
+  fillList($("#livePanel .list"), live, null, lg.zones);
+
+  attachDnD();
+  attachCoverClicks();
+  computeScores();
+}
+
+/* ======= Drag & Drop ======= */
+let dragSrc=null;
+function attachDnD(){
+  $$(".list").forEach(ol=>{
+    ol.querySelectorAll(".item").forEach(li=>{
+      li.addEventListener("dragstart",e=>{ dragSrc=li; li.classList.add("dragging"); e.dataTransfer.effectAllowed="move"; });
+      li.addEventListener("dragend",()=>{ li.classList.remove("dragging"); dragSrc=null; refreshPositions(ol); computeScores(); saveState(); });
+    });
+    ol.addEventListener("dragover",e=>{
+      e.preventDefault();
+      const after=getAfter(ol,e.clientY);
+      if(!dragSrc || dragSrc.parentNode!==ol) return;
+      if(after==null) ol.appendChild(dragSrc); else ol.insertBefore(dragSrc, after);
+    });
+  });
+}
+function getAfter(container,y){
+  const els=[...container.querySelectorAll(".item:not(.dragging)")];
+  return els.reduce((closest,child)=>{
+    const b=child.getBoundingClientRect(); const off=y-b.top-b.height/2;
+    if(off<0 && off>closest.offset) return {offset:off,element:child};
+    return closest;
+  },{offset:-Infinity}).element;
+}
+function refreshPositions(ol){
+  const lg=state.leagues[state.currentLeague];
+  ol.querySelectorAll(".item .pos").forEach((p,i)=>p.textContent=i+1);
+  const names=[...ol.querySelectorAll(".item")].map(li=>li.dataset.team);
+
+  if(ol.closest(".panel")?.dataset.player){
+    const p=+ol.closest(".panel").dataset.player;
+    lg.players[p].order=names;
+
+    // persistenza coperture per indice attuale
+    const covers=[...ol.querySelectorAll(".item")].map(li=>li.classList.contains("covered"));
+    lg.players[p].covers = covers;
+  }else{
+    lg.live=names; // LIVE non ha covers
+  }
+
+  // ri-applica tinte zona
+  const zones=lg.zones;
+  [...ol.children].forEach((li,i)=>{
+    li.classList.remove("tint-ch","tint-eu","tint-mid","tint-safe","tint-rel","tint-low","tint-play");
+    const cls=zoneClassFor(i+1, zones);
+    if(cls) li.classList.add(cls);
+  });
+}
+
+/* ======= Coperture (persistenti) ======= */
+function attachCoverClicks(){
+  // solo colonne giocatori (non LIVE)
+  $$(".panel[data-player] .list .item").forEach(li=>{
+    li.onclick=()=>{
+      const panel=li.closest(".panel");
+      const p=+panel.dataset.player;
+      const idx=[...li.parentNode.children].indexOf(li);
+      li.classList.toggle("covered");
+      const lg=state.leagues[state.currentLeague];
+      lg.players[p].covers[idx]=li.classList.contains("covered");
+      saveState();
+    };
+  });
+}
+
+/* ======= Punteggi + badge per riga ======= */
+function computeScores(){
+  try{
+    const lg=state.leagues[state.currentLeague];
+    const live=lg.live; const livePos=new Map(); live.forEach((t,i)=>livePos.set(t,i+1));
+    const zones=lg.zones;
+
+    function zoneOf(pos){ for(const [lbl,a,b] of zones){ if(pos>=a && pos<=b) return lbl; } return ""; }
+    function scoreOfTeam(predPos, realPos){
+      if(!realPos) return {pts:0, why:"N/D"};
+      if(realPos===predPos) return {pts:3, why:"esatto"};
+      if(Math.abs(realPos-predPos)===1) return {pts:2, why:"±1"};
+      const zp=zoneOf(predPos), zr=zoneOf(realPos);
+      if(zp && zr && zp===zr) return {pts:1, why:"zona"};
+      return {pts:0, why:""};
+    }
+    function annotateList(ol, order){
+      const items=[...ol.querySelectorAll(".item")];
+      items.forEach((li, idx)=>{
+        const team=order[idx];
+        const pred=idx+1;
+        const real=livePos.get(team);
+        const {pts, why}=scoreOfTeam(pred, real);
+        let chip=li.querySelector(".chip");
+        if(!chip){ chip=document.createElement("span"); chip.className="chip"; li.appendChild(chip); }
+        chip.className="chip p"+pts;
+        chip.textContent=pts;
+        chip.title = real ? `Pred ${pred} vs Live ${real} → ${pts} (${why||"—"})` : "Non presente in LIVE";
+      });
+    }
+    function totalScore(order){
+      return order.reduce((acc,team,idx)=>{
+        const pred=idx+1; const real=livePos.get(team);
+        return acc + scoreOfTeam(pred, real).pts;
+      },0);
+    }
+
+    document.querySelectorAll(".panel[data-player]").forEach((panel,i)=>{
+      const order=lg.players[i].order;
+      annotateList(panel.querySelector(".list"), order);
+      const sc=totalScore(order);
+      const el=panel.querySelector(".score");
+      el.textContent=sc;
+      el.className="score "+(sc>50?"ok": sc>25?"warn":"bad");
+    });
+  }catch(e){ showErr("Errore calcolo punteggi: "+(e&&e.message?e.message:e)); }
+}
+
+/* ======= Toolbar & Modals ======= */
+function renderAll(){ renderTabs(); renderLeague(); }
+
+/* Eventi sulle colonne giocatori */
+$$(".panel[data-player]").forEach(panel=>{
+  panel.querySelector(".playerName").addEventListener("input",e=>{
+    const lg=state.leagues[state.currentLeague]; const p=+panel.dataset.player;
+    lg.players[p].name=e.target.value.trim()||`Giocatore ${p+1}`; saveState();
+  });
+
+  panel.querySelector("[data-action=reset]").onclick=()=>{
+    const lg=state.leagues[state.currentLeague]; const p=+panel.dataset.player;
+    lg.players[p].order=lg.teams.slice();
+    // NON tocchiamo le covers: restano come sono (persistenti)
+    renderLeague();
+  };
+
+  panel.querySelector("[data-action=toggleCovers]").onclick=()=>{
+    const ol=panel.querySelector(".list");
+    const items=[...ol.querySelectorAll(".item")];
+    const anyOpen=items.some(li=>!li.classList.contains("covered"));
+    // se c'è almeno una scoperta -> copri tutte; altrimenti scopri tutte
+    items.forEach(li=>li.classList.toggle("covered", anyOpen));
+    const lg=state.leagues[state.currentLeague]; const p=+panel.dataset.player;
+    lg.players[p].covers = items.map(li=>li.classList.contains("covered"));
+    saveState();
+  };
+
+  panel.querySelector("[data-action=toggleScore]").onclick=()=>{
+    const lg=state.leagues[state.currentLeague]; const p=+panel.dataset.player;
+    panel.classList.toggle("cover-score");
+    lg.players[p].coverScore = panel.classList.contains("cover-score");
+    saveState();
+  };
+
+  panel.querySelector("[data-action=importCol]").onclick=()=>{
+    openModal("#importColModal"); $("#destCol").value="p"+panel.dataset.player;
+  };
+});
+
+$("#btnClearLive").onclick=()=>{ const lg=state.leagues[state.currentLeague]; lg.live=lg.teams.slice(); renderLeague(); };
+
+$("#btnPaste").onclick=()=>openModal("#pasteModal");
+$("#closePaste").onclick=()=>closeModal("#pasteModal");
+$("#seedPremier").onclick=()=>{ $("#pasteArea").value=DEFAULT_STATE.leagues.premier.teams.join("\n"); };
+$("#seedLiga").onclick=()=>{ $("#pasteArea").value=DEFAULT_STATE.leagues.laliga.teams.join("\n"); };
+$("#applyPaste").onclick=()=>{
+  const lines=$("#pasteArea").value.split(/\r?\n/).map(cleanLine).filter(Boolean);
+  if(!lines.length){ alert("Nessuna squadra trovata."); return; }
+  const lg=state.leagues[state.currentLeague];
+
+  // aggiorna set squadre
+  lg.teams=lines.slice();
+
+  // reset ordini e coperture default (Leoneblu/Ospite coperte)
+  lg.players.forEach((p,idx)=>{
+    p.order=lines.slice();
+    const defaultCovered = (idx===0 || idx===2);
+    p.covers = Array.from({length:lines.length},()=>defaultCovered);
+  });
+
+  lg.live=lines.slice(); // LIVE scoperta
+  saveState(); renderAll(); closeModal("#pasteModal");
+};
+
+/* Import colonna specifica */
+$("#closeImportCol").onclick=()=>closeModal("#importColModal");
+$("#applyImportCol").onclick=()=>{
+  const dest=$("#destCol").value;
+  const arr=$("#colArea").value.split(/\r?\n/).map(l=>{
+    const csv=l.split(",");
+    const raw=csv.length>1 ? csv.slice(1).join(",") : l;
+    return cleanLine(raw);
+  }).filter(Boolean);
+  if(!arr.length){ alert("Lista vuota."); return; }
+
+  const lg=state.leagues[state.currentLeague];
+  if(dest==="live"){
+    lg.live=arr.slice();
+  }else{
+    const p=+dest.slice(1);
+    lg.players[p].order=arr.slice();
+    // adegua coperture alla nuova lunghezza mantenendo l'impostazione di default
+    const defaultCovered = (p===0 || p===2);
+    const covers = lg.players[p].covers||[];
+    const out=[];
+    for(let i=0;i<arr.length;i++) out[i]= (typeof covers[i]==="boolean")? covers[i] : defaultCovered;
+    lg.players[p].covers = out;
+  }
+  saveState(); renderAll(); closeModal("#importColModal");
+};
+
+/* Import LIVE rapido */
+$("#btnImportLive").onclick=()=>openModal("#importLiveModal");
+$("#closeImportLive").onclick=()=>closeModal("#importLiveModal");
+$("#applyImportLive").onclick=()=>{
+  const arr=$("#liveArea").value.split(/\r?\n/).map(l=>{
+    const csv=l.split(",");
+    const raw=csv.length>1 ? csv.slice(1).join(",") : l;
+    return cleanLine(raw);
+  }).filter(Boolean);
+  if(!arr.length){ alert("Lista vuota."); return; }
+  state.leagues[state.currentLeague].live=arr.slice(); saveState(); renderAll(); closeModal("#importLiveModal");
+};
+
+/* Export/Import JSON + Link condivisibile */
+$("#btnExport").onclick=()=>{
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="predictions-state.json"; a.click();
+};
+$("#fileImport").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{ try{ state=sanitizeState(JSON.parse(r.result)); saveState(); renderAll(); } catch(err){ showErr("JSON non valido."); } };
+  r.readAsText(f);
+});
+$("#btnShare").onclick=()=>{
+  try{
+    const enc=encodeURIComponent(btoa(JSON.stringify(state)));
+    const url=location.origin+location.pathname+"#s="+enc;
+    navigator.clipboard.writeText(url);
+    alert("Link copiato negli appunti!");
+  }catch(e){ showErr("Impossibile generare link in questo contesto."); }
+};
+$("#btnResetAll").onclick=()=>{
+  try{
+    localStorage.removeItem(STORAGE_KEY);
+    location.hash="";
+    alert("Dati cancellati. Ricarico la pagina pulita.");
+    location.reload();
+  }catch(e){ showErr("Reset non riuscito: "+e); }
+};
+
+/* Modals */
+function openModal(sel){ $(sel).style.display="flex"; }
+function closeModal(sel){ $(sel).style.display="none"; }
+
+/* Init */
+renderTabs(); renderLeague();
+
+/* TIP: modalità SAFE
+   - apri il file così: file:///.../predictions.html#safe
+   - parte ignorando salvataggi precedenti
+*/
+</script>
+</body>
+</html>
